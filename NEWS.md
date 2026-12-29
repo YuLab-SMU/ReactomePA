@@ -1,3 +1,11 @@
+# ReactomePA 2.1.1
+
++ `gson_Reactome()` now queries `reactome.db` directly via a single species-filtered SQLite query, strips species prefixes of any length, deduplicates `(gsid, gene)` pairs and `NA` values, validates species availability (reporting clear errors for `arabidopsis`/`ecolik12`), and loads `OrgDb` safely via `requireNamespace()` without mutating the search path (#33, #46) (2026-12-28)
++ `prepareReactomeNetwork()` replaces the fixed `i * 20000 + j` edge deduplication key with a collision-free strided key and removes per-pathway matrix/string-paste overhead (2026-12-28)
++ `nsePathway()` populates `@organism`, `@setType`, and `@keytype` on returned `nseaResult` objects and forwards optional `cores` to `prepareReactomeNetwork()` (2026-12-28)
++ `viewPathway()` guards missing pathways with an informative error, converts IDs to Entrez when `readable = FALSE` regardless of `foldChange`, and eliminates the `"#B3B3B3"` numeric coercion warning (2026-12-28)
++ `DESCRIPTION` adds `DBI`, `graphlayouts`, and `ggrepel` to `Imports` and updates `BugReports` to `YuLab-SMU/ReactomePA` (#44) (2026-12-28)
+
 # ReactomePA 2.0.0
 
 + Bioconductor RELEASE_3_24 (2026-11-25, Wed)

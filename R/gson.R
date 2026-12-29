@@ -19,44 +19,64 @@
 #' }
 #'
 gson_Reactome <- function(organism = "human") {
-    yulab.utils::with_cache("ReactomePA", organism, function() {
-        # Get all Entrez IDs for the species
-        annoDb <- getDb(organism)
-        require(annoDb, character.only = TRUE)
-        annoDb <- eval(parse(text = annoDb))
-        ALLEG <- keys(annoDb, keytype = "ENTREZID")
-
-        # Load and filter annotation data
-        EXTID2PATHID <- as.list(reactomeEXTID2PATHID)
-        EXTID2PATHID <- EXTID2PATHID[names(EXTID2PATHID) %in% ALLEG]
-
-        PATHID2EXTID <- as.list(reactomePATHID2EXTID)
-        PATHID2NAME  <- as.list(reactomePATHID2NAME)
-
-        # Deduplicate pathway names
-        PI <- names(PATHID2NAME)
-        PATHID2NAME <- lapply(PATHID2NAME, function(x) x[1])
-        names(PATHID2NAME) <- PI
-
-        # Align: only pathways with both name and gene annotation
-        PATHID2EXTID <- PATHID2EXTID[names(PATHID2EXTID) %in% names(PATHID2NAME)]
-        PATHID2EXTID <- PATHID2EXTID[names(PATHID2EXTID) %in% unique(unlist(EXTID2PATHID))]
-        PATHID2EXTID <- lapply(PATHID2EXTID, function(x) intersect(x, ALLEG))
-
-        PATHID2NAME <- PATHID2NAME[names(PATHID2NAME) %in% names(PATHID2EXTID)]
-        PATHID2NAME <- unlist(PATHID2NAME)
-        PATHID2NAME <- gsub("^\\w+\\s\\w+:\\s+", "", PATHID2NAME)
-
-        # Build GSON gene-set annotation
-        reactomeAnno <- stack(PATHID2EXTID)
-        gsid2gene <- reactomeAnno[, c(2, 1)]
-        colnames(gsid2gene) <- c("gsid", "gene")
-        gsid2gene <- unique(gsid2gene[!is.na(gsid2gene[, 2]), ])
-
-        gsid2name <- data.frame(
-            gsid = names(PATHID2NAME),
-            name = PATHID2NAME
+    if (!is.character(organism) || length(organism) != 1L || is.na(organism)) {
+        stop("organism must be a single character string.", call. = FALSE)
+    }
+    org_key <- if (identical(organism, "worm")) {
+        warning("'worm' is deprecated, please use 'celegans' instead...")
+        "celegans"
+    } else {
+        organism
+    }
+    prefix <- unname(REACTOME_PATH_PREFIX[org_key])
+    if (is.na(prefix)) {
+        stop(
+            "Organism '", organism, "' is not available in reactome.db. ",
+            "Supported organisms: ",
+            paste(names(REACTOME_PATH_PREFIX), collapse = ", "),
+            call. = FALSE
         )
+    }
+
+    yulab.utils::with_cache("ReactomePA", org_key, function() {
+        orgdb <- .load_reactome_orgdb(org_key)
+        ALLEG <- unique(as.character(AnnotationDbi::keys(orgdb, keytype = "ENTREZID")))
+        ALLEG <- ALLEG[!is.na(ALLEG) & nzchar(ALLEG)]
+
+        conn <- reactome.db::reactome_dbconn()
+        like_pat <- paste0(prefix, "-%")
+        p2g <- DBI::dbGetQuery(
+            conn,
+            "SELECT DB_ID AS gsid, gene_id AS gene FROM pathway2gene WHERE DB_ID LIKE ?",
+            params = list(like_pat)
+        )
+        p2n <- DBI::dbGetQuery(
+            conn,
+            "SELECT DB_ID AS gsid, path_name AS name FROM pathway2name WHERE DB_ID LIKE ?",
+            params = list(like_pat)
+        )
+
+        # Clean, filter to organism Entrez keys, and deduplicate (gsid, gene) pairs
+        p2g$gsid <- as.character(p2g$gsid)
+        p2g$gene <- as.character(p2g$gene)
+        keep_g <- !is.na(p2g$gsid) & nzchar(p2g$gsid) &
+            !is.na(p2g$gene) & nzchar(p2g$gene) &
+            (p2g$gene %in% ALLEG)
+        p2g <- p2g[keep_g, , drop = FALSE]
+
+        p2n$gsid <- as.character(p2n$gsid)
+        p2n$name <- as.character(p2n$name)
+        p2n <- p2n[!is.na(p2n$gsid) & nzchar(p2n$gsid) & !duplicated(p2n$gsid), , drop = FALSE]
+        p2n$name <- sub("^[^:]+:\\s+", "", p2n$name)
+
+        # Align: keep only pathways with both name and gene annotation
+        common_ids <- intersect(unique(p2g$gsid), p2n$gsid)
+        gsid2gene <- p2g[p2g$gsid %in% common_ids, , drop = FALSE]
+        gsid2gene <- gsid2gene[!duplicated(paste(gsid2gene$gsid, gsid2gene$gene, sep = "\037")), , drop = FALSE]
+        rownames(gsid2gene) <- NULL
+
+        gsid2name <- p2n[p2n$gsid %in% common_ids, , drop = FALSE]
+        rownames(gsid2name) <- NULL
 
         # Metadata
         m <- AnnotationDbi::metadata(reactome.db::reactome.db)
@@ -74,7 +94,7 @@ gson_Reactome <- function(organism = "human") {
             gsid2name = gsid2name,
             gene2name = NULL,
             schema_version = "1.0",
-            species = organism,
+            species = org_key,
             gsname = "reactome pathway",
             version = version,
             accessed_date = as.character(Sys.Date()),

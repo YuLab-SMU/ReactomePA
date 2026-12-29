@@ -10,7 +10,8 @@ skip_if_no_result <- nrow(x@result) == 0
 
 test_that("bayes_reactome adds posterior columns to enrichResult", {
     skip_if(skip_if_no_result, "No significant enrichment results")
-    bx <- bayes_reactome(x, seed = 123)
+    # Small 15-gene fixture triggers enrichit's expected posterior_cutoff diagnostic warning
+    bx <- suppressWarnings(bayes_reactome(x, seed = 123))
     
     expect_s4_class(bx, "enrichResult")
     expect_true("posterior" %in% names(bx@result))
@@ -23,7 +24,7 @@ test_that("bayes_reactome adds posterior columns to enrichResult", {
 
 test_that("bayes_reactome compresses results (bayes_active <= total)", {
     skip_if(skip_if_no_result, "No significant enrichment results")
-    bx <- bayes_reactome(x, seed = 123)
+    bx <- suppressWarnings(bayes_reactome(x, seed = 123))
     n_active <- sum(bx@result$bayes_active, na.rm = TRUE)
     n_total <- nrow(bx@result)
     
@@ -32,14 +33,14 @@ test_that("bayes_reactome compresses results (bayes_active <= total)", {
 
 test_that("bayes_reactome with candidate = 'all' uses all terms", {
     skip_if(skip_if_no_result, "No significant enrichment results")
-    bx <- bayes_reactome(x, candidate = "all", seed = 123)
+    bx <- suppressWarnings(bayes_reactome(x, candidate = "all", seed = 123))
     expect_s4_class(bx, "enrichResult")
 })
 
 test_that("bayes_reactome respects seed for reproducibility", {
     skip_if(skip_if_no_result, "No significant enrichment results")
-    bx1 <- bayes_reactome(x, seed = 42)
-    bx2 <- bayes_reactome(x, seed = 42)
+    bx1 <- suppressWarnings(bayes_reactome(x, seed = 42))
+    bx2 <- suppressWarnings(bayes_reactome(x, seed = 42))
     
     expect_equal(bx1@result$posterior, bx2@result$posterior)
 })

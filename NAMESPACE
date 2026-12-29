@@ -22,6 +22,7 @@ importFrom(AnnotationDbi,
   columns,
   mapIds
 )
+importFrom(DBI,dbGetQuery)
 importFrom(Matrix,sparseMatrix)
 importFrom(enrichit,
   EXTID2NAME,
@@ -51,6 +52,8 @@ importFrom(ggraph,
   geom_node_text,
   ggraph
 )
+importFrom(ggrepel,geom_text_repel)
+importFrom(graphlayouts,layout_with_stress)
 importFrom(graphite,
   convertIdentifiers,
   pathwayGraph
@@ -67,7 +70,8 @@ importFrom(igraph,
 importFrom(reactome.db,
   reactomeEXTID2PATHID,
   reactomePATHID2EXTID,
-  reactomePATHID2NAME
+  reactomePATHID2NAME,
+  reactome_dbconn
 )
 importFrom(utils,
   getFromNamespace,

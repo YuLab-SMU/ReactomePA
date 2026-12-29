@@ -99,9 +99,8 @@ prepareReactomeNetwork <- function(organism = "human",
         all <- rbind(dird, undir, revdir)
         if (nrow(all) == 0) return(NULL)
         
-        # Unique edge set
-        all <- all[!duplicated(paste(all$src, all$dest, sep = "|")), , drop = FALSE]
-        cbind(all$src, all$dest)
+        # Unique edge set returned as plain vectors (avoids matrix allocation & '|' collisions)
+        list(from = all$src, to = all$dest)
     }
     
     # Parallelize over the (independent) per-pathway conversions. The
@@ -119,18 +118,26 @@ prepareReactomeNetwork <- function(organism = "human",
         stop("No reaction edges could be extracted from Reactome pathways for '", organism, "'.")
     }
     
-    # Flatten the per-pathway edge lists and remove cross-pathway
-    # duplicates. Encoding the (from, to) pairs as integer keys and
-    # deduplicating on those is several times faster than
-    # unique(data.frame(...)) on the ~3.5M edge rows.
-    from <- unlist(lapply(edges, function(e) e[, 1]), use.names = FALSE)
-    to   <- unlist(lapply(edges, function(e) e[, 2]), use.names = FALSE)
+    # Flatten the per-pathway edge lists and remove cross-pathway duplicates
+    # using a collision-free strided numeric key (exact up to 2^52 in IEEE 754)
+    # instead of the previous fixed 20000 multiplier.
+    from <- unlist(lapply(edges, `[[`, "from"), use.names = FALSE)
+    to   <- unlist(lapply(edges, `[[`, "to"), use.names = FALSE)
     if (length(from) == 0) {
         stop("No reaction edges could be extracted from Reactome pathways for '", organism, "'.")
     }
-    i <- match(from, unique(from))
-    j <- match(to, unique(to))
-    keep <- !duplicated(as.double(i) * 20000 + j)
+    uniq_from <- unique(from)
+    uniq_to <- unique(to)
+    i <- match(from, uniq_from)
+    j <- match(to, uniq_to)
+    n_from <- as.double(length(uniq_from))
+    n_to <- as.double(length(uniq_to))
+    edge_key <- if (n_from * n_to <= 4.5e15) {
+        as.double(i - 1L) * n_to + as.double(j)
+    } else {
+        paste(i, j, sep = "\037")
+    }
+    keep <- !duplicated(edge_key)
     edge_df <- data.frame(
         from = from[keep],
         to   = to[keep],
@@ -252,6 +259,9 @@ prepareReactomeNetwork <- function(organism = "human",
 #'   (default: NULL uses the current R RNG state). Set a number for fully
 #'   reproducible results.
 #' @param verbose Print progress messages (default: TRUE).
+#' @param cores Number of CPU cores passed to `prepareReactomeNetwork()`
+#'   when auto-building the reaction network (default:
+#'   `getOption("mc.cores", 1L)`).
 #' @param ... Other arguments passed to `enrichit::nsea_gson()`.
 #'
 #' @return A `nseaResult` object (inherits from `gseaResult`).
@@ -279,6 +289,7 @@ nsePathway <- function(geneList,
                        nPerm          = 1000,
                        seed           = NULL,
                        verbose        = TRUE,
+                       cores          = getOption("mc.cores", 1L),
                        ...) {
     
     mode <- match.arg(mode)
@@ -290,14 +301,14 @@ nsePathway <- function(geneList,
     # Build or retrieve network
     if (is.null(network)) {
         if (verbose) message("Building Reactome reaction network for ", organism, "...")
-        network <- prepareReactomeNetwork(organism)
+        network <- prepareReactomeNetwork(organism, cores = cores)
     }
     
     # Get GSON for gene sets
     gson <- gson_Reactome(organism)
     
     # Run NSEA via enrichit
-    enrichit::nsea_gson(
+    res <- enrichit::nsea_gson(
         geneList        = geneList,
         network         = network,
         gson            = gson,
@@ -313,4 +324,11 @@ nsePathway <- function(geneList,
         verbose         = verbose,
         ...
     )
+    if (is.null(res)) {
+        return(res)
+    }
+    res@organism <- organism
+    res@setType <- "Reactome"
+    res@keytype <- "ENTREZID"
+    return(res)
 }

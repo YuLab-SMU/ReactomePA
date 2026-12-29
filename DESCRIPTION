@@ -1,7 +1,7 @@
 Package: ReactomePA
 Type: Package
 Title: Reactome Pathway Analysis
-Version: 2.1.0
+Version: 2.1.1
 Authors@R: c(person(given = "Guangchuang", family = "Yu",
 	   	    email = "guangchuangyu@gmail.com",
 		    role  = c("aut", "cre")),
@@ -19,10 +19,13 @@ Depends:
     R (>= 3.4.0)
 Imports:
     AnnotationDbi,
+    DBI,
     enrichplot,
     enrichit (>= 0.2.7),
     ggplot2 (>= 3.3.5),
     ggraph,
+    ggrepel,
+    graphlayouts,
     reactome.db,
     igraph,
     graphite,
@@ -41,7 +44,7 @@ VignetteBuilder: knitr
 ByteCompile: true
 License: GPL-2
 URL: https://yulab-smu.top/contribution-knowledge-mining/
-BugReports: https://github.com/GuangchuangYu/ReactomePA/issues
+BugReports: https://github.com/YuLab-SMU/ReactomePA/issues
 Packaged: 2012-03-05 18:26:53 UTC; mcarlson
 biocViews: Pathways, Visualization, Annotation, MultipleComparison,
     GeneSetEnrichment, Reactome

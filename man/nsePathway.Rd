@@ -18,6 +18,7 @@ nsePathway(
   nPerm = 1000,
   seed = NULL,
   verbose = TRUE,
+  cores = getOption("mc.cores", 1L),
   ...
 )
 }
@@ -59,6 +60,10 @@ network diffusion. The smallest estimable p-value is 1/(nPerm + 1).}
 reproducible results.}
 
 \item{verbose}{Print progress messages (default: TRUE).}
+
+\item{cores}{Number of CPU cores passed to `prepareReactomeNetwork()`
+when auto-building the reaction network (default:
+`getOption("mc.cores", 1L)`).}
 
 \item{...}{Other arguments passed to `enrichit::nsea_gson()`.}
 }
