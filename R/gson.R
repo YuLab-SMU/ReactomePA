@@ -1,17 +1,18 @@
+.strip_reactome_prefix <- function(x) {
+    sub("^[A-Z][a-z]+\\s+[a-z]+(?:\\s+[A-Za-z0-9._-]+)?:\\s+", "", as.character(x))
+}
+
 #' download the latest version of Reactome and stored in a 'GSON' object
 #'
 #'
 #' @title gson_Reactome
-#' @param organism one of "human", "rat", "mouse", "celegans", "yeast", "zebrafish", "fly".
+#' @param organism one of "human", "rat", "mouse", "celegans", "yeast", "zebrafish", "fly", etc.
 #' @return a 'GSON' object
+#' @importFrom DBI dbGetQuery
 #' @importFrom gson gson
-#' @importFrom utils stack
 #' @importFrom yulab.utils with_cache
-#' @importMethodsFrom AnnotationDbi as.list
 #' @importMethodsFrom AnnotationDbi keys
-#' @importFrom reactome.db reactomeEXTID2PATHID
-#' @importFrom reactome.db reactomePATHID2EXTID
-#' @importFrom reactome.db reactomePATHID2NAME
+#' @importFrom reactome.db reactome_dbconn
 #' @export
 #' @examples
 #' \dontrun{
@@ -67,7 +68,7 @@ gson_Reactome <- function(organism = "human") {
         p2n$gsid <- as.character(p2n$gsid)
         p2n$name <- as.character(p2n$name)
         p2n <- p2n[!is.na(p2n$gsid) & nzchar(p2n$gsid) & !duplicated(p2n$gsid), , drop = FALSE]
-        p2n$name <- sub("^[^:]+:\\s+", "", p2n$name)
+        p2n$name <- .strip_reactome_prefix(p2n$name)
 
         # Align: keep only pathways with both name and gene annotation
         common_ids <- intersect(unique(p2g$gsid), p2n$gsid)

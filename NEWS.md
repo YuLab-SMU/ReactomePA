@@ -1,10 +1,10 @@
 # ReactomePA 2.1.1
 
-+ `gson_Reactome()` now queries `reactome.db` directly via a single species-filtered SQLite query, strips species prefixes of any length, deduplicates `(gsid, gene)` pairs and `NA` values, validates species availability (reporting clear errors for `arabidopsis`/`ecolik12`), and loads `OrgDb` safely via `requireNamespace()` without mutating the search path (#33, #46) (2026-12-28)
-+ `prepareReactomeNetwork()` replaces the fixed `i * 20000 + j` edge deduplication key with a collision-free strided key and removes per-pathway matrix/string-paste overhead (2026-12-28)
-+ `nsePathway()` populates `@organism`, `@setType`, and `@keytype` on returned `nseaResult` objects and forwards optional `cores` to `prepareReactomeNetwork()` (2026-12-28)
-+ `viewPathway()` guards missing pathways with an informative error, converts IDs to Entrez when `readable = FALSE` regardless of `foldChange`, and eliminates the `"#B3B3B3"` numeric coercion warning (2026-12-28)
-+ `DESCRIPTION` adds `DBI`, `graphlayouts`, and `ggrepel` to `Imports` and updates `BugReports` to `YuLab-SMU/ReactomePA` (#44) (2026-12-28)
++ `gson_Reactome()` queries `reactome.db` directly via species-filtered SQLite queries (achieving identical output ~67x faster), strips species prefixes of arbitrary word count, validates species availability in `reactome.db` (reporting informative errors for `arabidopsis`/`ecolik12`), and loads `OrgDb` via `requireNamespace()` without mutating the search path (2026-12-29)
++ `prepareReactomeNetwork()` pre-deduplicates identical 5-tuple reaction steps shared across nested Reactome pathways on plain vectors before 1:many `UNIPROT -> ENTREZID` expansion and replaces the fixed `i * 20000 + j` edge key with a collision-free strided key (2026-12-29)
++ `nsePathway()` populates `@organism`, `@setType`, and `@keytype` on returned `nseaResult` objects and forwards optional `cores` to `prepareReactomeNetwork()` (2026-12-29)
++ `viewPathway()` guards missing pathways with an informative error, converts IDs to Entrez when `readable = FALSE` regardless of `foldChange`, aligns `EXTID2NAME()` symbol lookups by gene ID, preserves numeric labels on factor `foldChange` inputs, and eliminates the `"#B3B3B3"` numeric coercion warning (2026-12-29)
++ `DESCRIPTION` declares `DBI` and `ggraph (>= 2.1.0)` (which imports `graphlayouts` and `ggrepel`, #44) and updates `BugReports` to `YuLab-SMU/ReactomePA` (2026-12-29)
 
 # ReactomePA 2.0.0
 

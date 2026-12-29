@@ -68,7 +68,7 @@ REACTOME_ORG_MAP <- list(
 #' Note: `arabidopsis` (R-ATH) and `ecolik12` (R-ECO) are not present in
 #' `reactome.db`'s `pathway2gene` table.
 #'
-#' @keywords internal
+#' @noRd
 REACTOME_PATH_PREFIX <- c(
     human     = "R-HSA",
     mouse     = "R-MMU",

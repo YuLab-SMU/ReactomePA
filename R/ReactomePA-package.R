@@ -1,5 +1,3 @@
-#' @importFrom ggrepel geom_text_repel
-#' @importFrom graphlayouts layout_with_stress
 #' @keywords internal
 "_PACKAGE"
 

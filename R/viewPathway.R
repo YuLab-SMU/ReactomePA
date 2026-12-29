@@ -61,7 +61,8 @@ viewPathway <- function(pathName,
                 stop("foldChange must have unique non-NULL gene ID names.", call. = FALSE)
             }
             OrgDb <- .load_reactome_orgdb(organism)
-            names(foldChange) <- EXTID2NAME(OrgDb, names(foldChange), keyType)
+            mapped_names <- EXTID2NAME(OrgDb, names(foldChange), keyType)
+            names(foldChange) <- unname(mapped_names[names(foldChange)])
         }
     } else {
         p <- convertIdentifiers(p, "entrez")
@@ -74,7 +75,7 @@ viewPathway <- function(pathName,
     V(gg)$name <- sub("[^:]+:", "", V(gg)$name)
 
     if (!is.null(foldChange)) {
-        fc <- as.numeric(foldChange[V(gg)$name])
+        fc <- as.numeric(as.character(foldChange[V(gg)$name]))
         V(gg)$foldChange <- fc
         ggraph(gg, layout = layout) +
             geom_edge_link(alpha = .8, colour = 'darkgrey') +
