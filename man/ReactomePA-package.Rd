@@ -12,7 +12,7 @@ This package provides functions for pathway analysis based on REACTOME pathway d
 Useful links:
 \itemize{
   \item \url{https://yulab-smu.top/contribution-knowledge-mining/}
-  \item Report bugs at \url{https://github.com/GuangchuangYu/ReactomePA/issues}
+  \item Report bugs at \url{https://github.com/YuLab-SMU/ReactomePA/issues}
 }
 
 }
