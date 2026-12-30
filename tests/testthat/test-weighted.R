@@ -10,7 +10,10 @@ test_that("enrichPathway with equal weights produces same result as without weig
     res_no_weight <- enrichPathway(gene, pvalueCutoff = 0.5)
     w <- rep(1, length(gene))
     names(w) <- gene
-    res_weight <- enrichPathway(gene, pvalueCutoff = 0.5, weight = w)
+    expect_warning(
+        res_weight <- enrichPathway(gene, pvalueCutoff = 0.5, weight = w),
+        "Assigning median weight"
+    )
     expect_equal(res_no_weight@result$pvalue, res_weight@result$pvalue)
 })
 
@@ -19,7 +22,10 @@ test_that("enrichPathway with non-equal weights produces different result", {
     w <- rep(0.1, length(gene))
     names(w) <- gene
     w[1:3] <- 10
-    res <- enrichPathway(gene, pvalueCutoff = 0.5, weight = w)
+    expect_warning(
+        res <- enrichPathway(gene, pvalueCutoff = 0.5, weight = w),
+        "Assigning median weight"
+    )
     expect_s4_class(res, "enrichResult")
     expect_true(nrow(res@result) > 0)
 })

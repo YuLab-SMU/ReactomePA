@@ -35,25 +35,37 @@ viewPathway <- function(pathName,
                         layout = "kk"){
 
     if (!organism %in% names(REACTOME_ORG_MAP)) {
-        cat(paste(c("the list of supported organisms:", names(REACTOME_ORG_MAP)), collapse = '\n'))
-        stop(sprintf("organism %s is not supported", organism))
+        stop(
+            sprintf(
+                "organism '%s' is not supported. Supported organisms: %s",
+                organism,
+                paste(names(REACTOME_ORG_MAP), collapse = ", ")
+            ),
+            call. = FALSE
+        )
     }
 
     pathways <- getFromNamespace("pathways", "graphite")
     p <- pathways(REACTOME_ORG_MAP[[organism]], 'reactome')[[pathName]]
+    if (is.null(p)) {
+        stop(
+            sprintf("Pathway '%s' was not found for organism '%s'.", pathName, organism),
+            call. = FALSE
+        )
+    }
 
     if (readable) {
         p <- convertIdentifiers(p, "symbol")
         if (!is.null(foldChange)) {
-            stopifnot(!any(duplicated(names(foldChange)))) # can't have two value for one gene
-            OrgDb <- getDb(organism)
-            names(foldChange) <- EXTID2NAME(OrgDb, names(foldChange), keyType)
-
+            if (is.null(names(foldChange)) || any(duplicated(names(foldChange)))) {
+                stop("foldChange must have unique non-NULL gene ID names.", call. = FALSE)
+            }
+            OrgDb <- .load_reactome_orgdb(organism)
+            mapped_names <- EXTID2NAME(OrgDb, names(foldChange), keyType)
+            names(foldChange) <- unname(mapped_names[names(foldChange)])
         }
     } else {
-        if (!is.null(foldChange)) {
-            p <- convertIdentifiers(p, "entrez")
-        }
+        p <- convertIdentifiers(p, "entrez")
     }
 
     g <- pathwayGraph(p)
@@ -63,20 +75,23 @@ viewPathway <- function(pathName,
     V(gg)$name <- sub("[^:]+:", "", V(gg)$name)
 
     if (!is.null(foldChange)) {
-        ## gg <- scaleNodeColor(gg, foldChange)
-        fc <- foldChange[V(gg)$name]
-        V(gg)$color <- fc
-        ## palette <- enrichplot:::fc_palette(fc)
-
+        fc <- as.numeric(as.character(foldChange[V(gg)$name]))
+        V(gg)$foldChange <- fc
+        ggraph(gg, layout = layout) +
+            geom_edge_link(alpha = .8, colour = 'darkgrey') +
+            geom_node_point(aes(color = foldChange, size = size)) +
+            scale_color_continuous(low = "red", high = "blue", name = "fold change", na.value = "#E5C494") +
+            geom_node_text(aes(label = name), repel = TRUE) +
+            scale_size(guide = "none") +
+            theme_void()
+    } else {
+        ggraph(gg, layout = layout) +
+            geom_edge_link(alpha = .8, colour = 'darkgrey') +
+            geom_node_point(aes(size = size), color = "#B3B3B3") +
+            geom_node_text(aes(label = name), repel = TRUE) +
+            scale_size(guide = "none") +
+            theme_void()
     }
-    ## netplot(gg, foldChange=foldChange, ...)
-    ggraph(gg, layout=layout) +
-        geom_edge_link(alpha=.8, colour='darkgrey') +
-        geom_node_point(aes(color = as.numeric(as.character(color)), size = size)) +
-        scale_color_continuous(low="red", high="blue", name = "fold change", na.value = "#E5C494") +
-        geom_node_text(aes(label = name), repel=TRUE) +
-        ## scale_color_gradientn(name = "fold change", colors=palette, na.value = "#E5C494") +
-        scale_size(guide = "none") + theme_void()
 }
 
 

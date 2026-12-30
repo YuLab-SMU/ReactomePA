@@ -7,7 +7,7 @@
 gson_Reactome(organism = "human")
 }
 \arguments{
-\item{organism}{one of "human", "rat", "mouse", "celegans", "yeast", "zebrafish", "fly".}
+\item{organism}{one of "human", "rat", "mouse", "celegans", "yeast", "zebrafish", "fly", etc.}
 }
 \value{
 a 'GSON' object

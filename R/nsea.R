@@ -59,87 +59,184 @@ prepareReactomeNetwork <- function(organism = "human",
     # ---- one-time species identifier map (built serially, before forking) ----
     # Reactome protein edges carry UNIPROT identifiers. graphite converts
     # them to Entrez via the species OrgDb, keeping any identifier type the
-    # OrgDb does not support (e.g. CHEBI) verbatim. We replicate that
-    # behaviour with a single vectorized lookup instead of a per-pathway
-    # mapIds() round-trip (each such call carries ~0.2 s of fixed overhead
-    # and is the reason the old serial build took ~40 min and did not scale
-    # past ~4 cores). The map is plain read-only vectors shared across the
-    # forked workers via copy-on-write.
+    # OrgDb does not support (e.g. CHEBI) verbatim.
     map <- .reactome_uniprot_map(organism)
-    
-    # Convert each pathway to an edge list. The per-pathway conversions are
-    # independent and pure in-memory vectorized operations, so the loop is
-    # parallelized with mclapply (falls back to serial execution on
-    # Windows). NULL marks pathways with no protein edges (same as the
-    # serial version's `next`); empty edge lists are dropped as well.
-    convert_pathway <- function(p) {
-        es <- rbind(p@protEdges, p@protPropEdges)
-        if (nrow(es) == 0) return(NULL)
-        es[] <- lapply(es, as.character)
-        
-        # UNIPROT -> Entrez with 1:many expansion (graphite semantics);
-        # unsupported identifier types (CHEBI, ...) are kept verbatim
-        if (!is.null(map)) {
-            es <- .reactome_convert_column(es, "src", "src_type", map)
-            if (nrow(es) == 0) return(NULL)
-            es <- .reactome_convert_column(es, "dest", "dest_type", map)
+
+    # Extract raw 5-tuple reaction edges across pathways and deduplicate
+    # identical (src_type, src, dest_type, dest, direction) steps shared across
+    # Reactome's pathway hierarchy BEFORE 1:many UNIPROT -> Entrez expansion
+    # (~83% of raw edges are hierarchy duplicates). Operating on plain character
+    # vectors also avoids thousands of per-pathway data.frame rbind/rowname copies.
+    n_pw <- length(all_pathways)
+    n_cores <- max(1L, as.integer(cores)[1L])
+    if (is.na(n_cores)) n_cores <- 1L
+
+    if (n_cores > 1L && .Platform$OS.type != "windows" && n_pw > 1L) {
+        n_chunks <- min(n_cores, n_pw)
+        chunk_id <- ceiling(seq_len(n_pw) * n_chunks / n_pw)
+        pw_chunks <- split(all_pathways, chunk_id)
+        gc()
+        chunk_res <- parallel::mclapply(pw_chunks, .extract_raw_pathway_edges, mc.cores = n_chunks)
+        chunk_res <- chunk_res[!vapply(chunk_res, is.null, logical(1))]
+        if (length(chunk_res) == 0L) {
+            stop("No reaction edges could be extracted from Reactome pathways for '", organism, "'.")
         }
-        if (nrow(es) == 0) return(NULL)
-        
-        # Reciprocal edges for undirected reaction steps
-        mask <- es$direction == "undirected" &
-            (es$src_type != es$dest_type | es$src != es$dest)
-        dird <- es[!mask, , drop = FALSE]
-        undir <- es[mask, , drop = FALSE]
-        revdir <- undir
-        revdir$src_type <- undir$dest_type
-        revdir$src <- undir$dest
-        revdir$dest_type <- undir$src_type
-        revdir$dest <- undir$src
-        all <- rbind(dird, undir, revdir)
-        if (nrow(all) == 0) return(NULL)
-        
-        # Unique edge set
-        all <- all[!duplicated(paste(all$src, all$dest, sep = "|")), , drop = FALSE]
-        cbind(all$src, all$dest)
+        raw_es <- list(
+            src_type  = unlist(lapply(chunk_res, `[[`, "src_type"), use.names = FALSE),
+            src       = unlist(lapply(chunk_res, `[[`, "src"), use.names = FALSE),
+            dest_type = unlist(lapply(chunk_res, `[[`, "dest_type"), use.names = FALSE),
+            dest      = unlist(lapply(chunk_res, `[[`, "dest"), use.names = FALSE),
+            direction = unlist(lapply(chunk_res, `[[`, "direction"), use.names = FALSE)
+        )
+        raw_es <- .dedup_raw_5tuples(raw_es)
+    } else {
+        raw_es <- .extract_raw_pathway_edges(all_pathways)
     }
-    
-    # Parallelize over the (independent) per-pathway conversions. The
-    # conversion is now a few milliseconds per pathway, so `cores` scales
-    # much better than the old graphite-based conversion (which was
-    # hash-lookup/SQLite-bound and saturated at ~4-5 effective cores).
-    # Fork before the workers start allocating, so the shared read-only
-    # state (pathway list, identifier map) is clean and copy-on-write
-    # churn is minimized.
-    gc()
-    edges <- parallel::mclapply(all_pathways, convert_pathway, mc.cores = cores)
-    edges <- edges[!vapply(edges, is.null, logical(1))]
-    
-    if (length(edges) == 0) {
+
+    if (is.null(raw_es) || length(raw_es$src) == 0L) {
         stop("No reaction edges could be extracted from Reactome pathways for '", organism, "'.")
     }
-    
-    # Flatten the per-pathway edge lists and remove cross-pathway
-    # duplicates. Encoding the (from, to) pairs as integer keys and
-    # deduplicating on those is several times faster than
-    # unique(data.frame(...)) on the ~3.5M edge rows.
-    from <- unlist(lapply(edges, function(e) e[, 1]), use.names = FALSE)
-    to   <- unlist(lapply(edges, function(e) e[, 2]), use.names = FALSE)
-    if (length(from) == 0) {
+
+    # Vectorized 1:many UNIPROT -> Entrez expansion on unique raw reaction edges
+    if (!is.null(map)) {
+        raw_es <- .reactome_convert_vec(raw_es, "src", "src_type", map)
+        if (length(raw_es$src) == 0L) {
+            stop("No reaction edges could be extracted from Reactome pathways for '", organism, "'.")
+        }
+        raw_es <- .reactome_convert_vec(raw_es, "dest", "dest_type", map)
+    }
+    if (length(raw_es$src) == 0L) {
         stop("No reaction edges could be extracted from Reactome pathways for '", organism, "'.")
     }
-    i <- match(from, unique(from))
-    j <- match(to, unique(to))
-    keep <- !duplicated(as.double(i) * 20000 + j)
-    edge_df <- data.frame(
+
+    # Add reciprocal edges for undirected reaction steps (excluding self-loops)
+    mask <- raw_es$direction == "undirected" &
+        (raw_es$src_type != raw_es$dest_type | raw_es$src != raw_es$dest)
+    if (any(mask)) {
+        from <- c(raw_es$src, raw_es$dest[mask])
+        to   <- c(raw_es$dest, raw_es$src[mask])
+    } else {
+        from <- raw_es$src
+        to   <- raw_es$dest
+    }
+
+    edge_df <- .dedup_edge_pairs(from, to)
+    if (nrow(edge_df) == 0L) {
+        stop("No reaction edges could be extracted from Reactome pathways for '", organism, "'.")
+    }
+
+    # Build sparse matrix via prepare_network
+    enrichit::prepare_network(edge_df, directed = directed)
+    })  # end with_cache function
+}
+
+#' Deduplicate (from, to) edge pairs with a collision-free strided numeric key
+#' @noRd
+.dedup_edge_pairs <- function(from, to) {
+    if (length(from) == 0L) {
+        return(data.frame(from = character(0L), to = character(0L), stringsAsFactors = FALSE))
+    }
+    uniq_from <- unique(from)
+    uniq_to <- unique(to)
+    i <- match(from, uniq_from)
+    j <- match(to, uniq_to)
+    n_from <- as.double(length(uniq_from))
+    n_to <- as.double(length(uniq_to))
+    edge_key <- if (n_from * n_to <= 4.5e15) {
+        as.double(i - 1L) * n_to + as.double(j)
+    } else {
+        paste(i, j, sep = "\037")
+    }
+    keep <- !duplicated(edge_key)
+    data.frame(
         from = from[keep],
         to   = to[keep],
         stringsAsFactors = FALSE
     )
-    
-    # Build sparse matrix via prepare_network
-    enrichit::prepare_network(edge_df, directed = directed)
-    })  # end with_cache function
+}
+
+#' Deduplicate 5-tuple raw reaction vectors via exact integer encoding
+#' @noRd
+.dedup_raw_5tuples <- function(es) {
+    n <- length(es$src)
+    if (n <= 1L) return(es)
+    u_st <- unique(es$src_type)
+    u_dt <- unique(es$dest_type)
+    u_dr <- unique(es$direction)
+    u_nd <- unique(c(es$src, es$dest))
+
+    i_st <- match(es$src_type, u_st)
+    i_dt <- match(es$dest_type, u_dt)
+    i_dr <- match(es$direction, u_dr)
+    i_s  <- match(es$src, u_nd)
+    i_d  <- match(es$dest, u_nd)
+
+    n_st <- length(u_st)
+    n_dt <- length(u_dt)
+    n_dr <- length(u_dr)
+    n_nd <- as.double(length(u_nd))
+    n_meta <- as.double(n_st) * as.double(n_dt) * as.double(n_dr)
+
+    if (n_meta * n_nd * n_nd <= 4.5e15) {
+        meta_id <- ((i_st - 1L) * n_dt + (i_dt - 1L)) * n_dr + (i_dr - 1L)
+        key5 <- (as.double(meta_id) * n_nd + as.double(i_s - 1L)) * n_nd + as.double(i_d)
+        keep <- !duplicated(key5)
+    } else {
+        keep <- !duplicated(paste(i_st, i_s, i_dt, i_d, i_dr, sep = "\037"))
+    }
+    if (all(keep)) return(es)
+    lapply(es, `[`, keep)
+}
+
+#' Extract and pre-deduplicate raw 5-column reaction vectors from a pathway list
+#' @noRd
+.extract_raw_pathway_edges <- function(pw_list) {
+    m <- length(pw_list)
+    if (m == 0L) return(NULL)
+    st_l <- vector("list", m)
+    s_l  <- vector("list", m)
+    dt_l <- vector("list", m)
+    d_l  <- vector("list", m)
+    dr_l <- vector("list", m)
+    has_any <- FALSE
+
+    for (k in seq_len(m)) {
+        p <- pw_list[[k]]
+        e1 <- p@protEdges
+        e2 <- p@protPropEdges
+        n1 <- nrow(e1)
+        n2 <- nrow(e2)
+        if (n1 + n2 == 0L) next
+        has_any <- TRUE
+        if (n2 == 0L) {
+            st_l[[k]] <- as.character(e1$src_type)
+            s_l[[k]]  <- as.character(e1$src)
+            dt_l[[k]] <- as.character(e1$dest_type)
+            d_l[[k]]  <- as.character(e1$dest)
+            dr_l[[k]] <- as.character(e1$direction)
+        } else if (n1 == 0L) {
+            st_l[[k]] <- as.character(e2$src_type)
+            s_l[[k]]  <- as.character(e2$src)
+            dt_l[[k]] <- as.character(e2$dest_type)
+            d_l[[k]]  <- as.character(e2$dest)
+            dr_l[[k]] <- as.character(e2$direction)
+        } else {
+            st_l[[k]] <- c(as.character(e1$src_type), as.character(e2$src_type))
+            s_l[[k]]  <- c(as.character(e1$src), as.character(e2$src))
+            dt_l[[k]] <- c(as.character(e1$dest_type), as.character(e2$dest_type))
+            d_l[[k]]  <- c(as.character(e1$dest), as.character(e2$dest))
+            dr_l[[k]] <- c(as.character(e1$direction), as.character(e2$direction))
+        }
+    }
+    if (!has_any) return(NULL)
+    raw_es <- list(
+        src_type  = unlist(st_l, use.names = FALSE),
+        src       = unlist(s_l, use.names = FALSE),
+        dest_type = unlist(dt_l, use.names = FALSE),
+        dest      = unlist(d_l, use.names = FALSE),
+        direction = unlist(dr_l, use.names = FALSE)
+    )
+    .dedup_raw_5tuples(raw_es)
 }
 
 #' Build a UNIPROT -> Entrez lookup map for a species
@@ -181,32 +278,32 @@ prepareReactomeNetwork <- function(organism = "human",
     )
 }
 
-#' Convert one identifier column of a pathway edge table
-#'
-#' Expands UNIPROT identifiers to all their Entrez ids (1:many) like
-#' graphite::convertIdentifiers does; rows whose identifier type is not
-#' UNIPROT, or whose UNIPROT has no Entrez mapping, are handled exactly
-#' like graphite (kept verbatim / dropped).
-#'
-#' @param es Edge data.frame (protEdges + protPropEdges).
-#' @param col Column name to convert.
-#' @param type_col Column holding the identifier type.
-#' @param map Lookup map from `.reactome_uniprot_map()`.
-#' @return The converted edge data.frame.
+#' Convert one identifier column of a plain-vector edge list (1:many UNIPROT -> Entrez)
 #' @noRd
-.reactome_convert_column <- function(es, col, type_col, map) {
+.reactome_convert_vec <- function(es, col, type_col, map) {
     is_prot <- es[[type_col]] == "UNIPROT"
     if (!any(is_prot)) return(es)
-    pos <- match(es[[col]][is_prot], map$names)
+    prot_idx <- which(is_prot)
+    non_idx  <- which(!is_prot)
+    pos <- match(es[[col]][prot_idx], map$names)
     has <- !is.na(pos)
-    if (!any(has)) return(es[!is_prot, , drop = FALSE])
+    if (!any(has)) {
+        return(lapply(es, `[`, non_idx))
+    }
     st <- map$starts[pos[has]]
     en <- map$ends[pos[has]]
     len <- en - st + 1L
-    rows <- rep(which(is_prot)[has], len)
-    converted <- es[rows, , drop = FALSE]
-    converted[[col]] <- map$vals[sequence(len, from = st)]
-    rbind(converted, es[!is_prot, , drop = FALSE])
+    exp_rows <- rep.int(prot_idx[has], len)
+    new_vals <- map$vals[sequence(len, from = st)]
+    if (length(non_idx) == 0L) {
+        out <- lapply(es, `[`, exp_rows)
+        out[[col]] <- new_vals
+        return(out)
+    }
+    all_rows <- c(exp_rows, non_idx)
+    out <- lapply(es, `[`, all_rows)
+    out[[col]][seq_along(new_vals)] <- new_vals
+    out
 }
 
 #' Network-based Reactome pathway enrichment analysis
@@ -252,6 +349,9 @@ prepareReactomeNetwork <- function(organism = "human",
 #'   (default: NULL uses the current R RNG state). Set a number for fully
 #'   reproducible results.
 #' @param verbose Print progress messages (default: TRUE).
+#' @param cores Number of CPU cores passed to `prepareReactomeNetwork()`
+#'   when auto-building the reaction network (default:
+#'   `getOption("mc.cores", 1L)`).
 #' @param ... Other arguments passed to `enrichit::nsea_gson()`.
 #'
 #' @return A `nseaResult` object (inherits from `gseaResult`).
@@ -279,6 +379,7 @@ nsePathway <- function(geneList,
                        nPerm          = 1000,
                        seed           = NULL,
                        verbose        = TRUE,
+                       cores          = getOption("mc.cores", 1L),
                        ...) {
     
     mode <- match.arg(mode)
@@ -290,14 +391,14 @@ nsePathway <- function(geneList,
     # Build or retrieve network
     if (is.null(network)) {
         if (verbose) message("Building Reactome reaction network for ", organism, "...")
-        network <- prepareReactomeNetwork(organism)
+        network <- prepareReactomeNetwork(organism, cores = cores)
     }
     
     # Get GSON for gene sets
     gson <- gson_Reactome(organism)
     
     # Run NSEA via enrichit
-    enrichit::nsea_gson(
+    res <- enrichit::nsea_gson(
         geneList        = geneList,
         network         = network,
         gson            = gson,
@@ -313,4 +414,11 @@ nsePathway <- function(geneList,
         verbose         = verbose,
         ...
     )
+    if (is.null(res)) {
+        return(res)
+    }
+    res@organism <- organism
+    res@setType <- "Reactome"
+    res@keytype <- "ENTREZID"
+    return(res)
 }

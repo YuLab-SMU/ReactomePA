@@ -6,6 +6,9 @@
 #' @return annotationDb name
 #' @author Yu Guangchuang
 getDb <- function(organism) {
+    if (!is.character(organism) || length(organism) != 1L || is.na(organism)) {
+        return(NULL)
+    }
     if (organism == "worm") {
         organism = "celegans"
         warning("'worm' is deprecated, please use 'celegans' instead...")
@@ -59,3 +62,48 @@ REACTOME_ORG_MAP <- list(
     yeast       = "scerevisiae",
     zebrafish   = "drerio"
 )
+
+#' Reactome species name to reactome.db pathway ID prefix mapping
+#'
+#' Note: `arabidopsis` (R-ATH) and `ecolik12` (R-ECO) are not present in
+#' `reactome.db`'s `pathway2gene` table.
+#'
+#' @noRd
+REACTOME_PATH_PREFIX <- c(
+    human     = "R-HSA",
+    mouse     = "R-MMU",
+    rat       = "R-RNO",
+    celegans  = "R-CEL",
+    yeast     = "R-SCE",
+    zebrafish = "R-DRE",
+    fly       = "R-DME",
+    bovine    = "R-BTA",
+    canine    = "R-CFA",
+    chicken   = "R-GGA",
+    pig       = "R-SSC",
+    xenopus   = "R-XTR"
+)
+
+#' Safely load an organism's OrgDb object without mutating the search path
+#'
+#' @param organism Supported organism name.
+#' @return An `OrgDb` object.
+#' @noRd
+.load_reactome_orgdb <- function(organism) {
+    anno_pkg <- getDb(organism)
+    if (is.null(anno_pkg)) {
+        stop(
+            "Organism '", organism, "' is not supported by ReactomePA.",
+            call. = FALSE
+        )
+    }
+    if (!requireNamespace(anno_pkg, quietly = TRUE)) {
+        stop(
+            "The annotation package '", anno_pkg, "' is required for organism '",
+            organism, "'. Please install it with BiocManager::install('",
+            anno_pkg, "').",
+            call. = FALSE
+        )
+    }
+    get(anno_pkg, envir = asNamespace(anno_pkg))
+}

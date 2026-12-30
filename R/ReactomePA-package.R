@@ -2,7 +2,7 @@
 "_PACKAGE"
 
 # Declare ggplot2 aesthetic variables used in viewPathway()
-utils::globalVariables(c("color", "size", "name"))
+utils::globalVariables(c("color", "size", "name", "foldChange"))
 
 
 #' Datasets
