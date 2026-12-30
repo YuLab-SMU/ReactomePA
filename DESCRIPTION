@@ -1,7 +1,7 @@
 Package: ReactomePA
 Type: Package
 Title: Reactome Pathway Analysis
-Version: 2.1.1
+Version: 2.1.1.001
 Authors@R: c(person(given = "Guangchuang", family = "Yu",
 	   	    email = "guangchuangyu@gmail.com",
 		    role  = c("aut", "cre")),
@@ -16,14 +16,15 @@ Description: This package provides functions for pathway analysis based on
     and several functions for visualization.
     This package is not affiliated with the Reactome team.
 Depends:
-    R (>= 3.4.0)
+    R (>= 4.1.0)
 Imports:
     AnnotationDbi,
     DBI,
     enrichplot,
     enrichit (>= 0.2.7),
     ggplot2 (>= 3.3.5),
-    ggraph (>= 2.1.0),
+    ggrepel,
+    ggtangle (>= 0.1.7),
     reactome.db,
     igraph,
     graphite,
@@ -36,6 +37,7 @@ Suggests:
     knitr,
     rmarkdown,
     org.Hs.eg.db,
+    org.Sc.sgd.db,
     prettydoc,
     testthat
 VignetteBuilder: knitr

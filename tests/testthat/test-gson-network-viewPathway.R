@@ -157,12 +157,13 @@ test_that("nsePathway returns non-NULL nseaResult and sets organism, setType, an
     expect_identical(res@keytype, "ENTREZID")
 })
 
-test_that("DESCRIPTION declares DBI, versioned ggraph (>= 2.1.0), and updated BugReports (#44)", {
+test_that("DESCRIPTION declares DBI, ggrepel, ggtangle, and updated BugReports (#44)", {
     desc <- packageDescription("ReactomePA")
     imps <- desc$Imports
     expect_match(imps, "\\bDBI\\b")
-    expect_match(imps, "ggraph\\s*\\(>=\\s*2\\.1\\.0\\)")
-    expect_false(grepl("\\bggrepel\\b", imps))
+    expect_match(imps, "\\bggrepel\\b")
+    expect_match(imps, "ggtangle\\s*\\(>=\\s*0\\.1\\.7\\)")
+    expect_false(grepl("\\bggraph\\b", imps))
     expect_false(grepl("\\bgraphlayouts\\b", imps))
     expect_match(desc$BugReports, "YuLab-SMU/ReactomePA")
 })

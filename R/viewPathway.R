@@ -7,7 +7,9 @@
 #' @param readable logical
 #' @param foldChange fold change
 #' @param keyType keyType of gene ID (i.e. names of foldChange, if available)
-#' @param layout graph layout
+#' @param layout Network layout passed to `ggtangle::ggplot()`. An igraph or
+#'   ggtangle layout name (e.g. "kk", "nicely", "circular") or a layout
+#'   function. Default is "kk".
 ## @importFrom graphite pathways
 #' @importFrom graphite convertIdentifiers
 #' @importFrom graphite pathwayGraph
@@ -15,15 +17,14 @@
 #' @importFrom igraph as.undirected
 #' @importFrom igraph V<-
 #' @importFrom enrichit EXTID2NAME
-#' @importFrom ggraph ggraph
-#' @importFrom ggraph geom_edge_link
-#' @importFrom ggraph geom_node_point
-#' @importFrom ggraph geom_node_text
+#' @importFrom ggtangle ggplot geom_edge
 #' @importFrom ggplot2 aes
+#' @importFrom ggplot2 geom_point
 #' @importFrom utils getFromNamespace
 #' @importFrom ggplot2 scale_color_continuous
 #' @importFrom ggplot2 scale_size
 #' @importFrom ggplot2 theme_void
+#' @importFrom ggrepel geom_text_repel
 #' @return plot
 #' @export
 #' @author Yu Guangchuang
@@ -77,18 +78,18 @@ viewPathway <- function(pathName,
     if (!is.null(foldChange)) {
         fc <- as.numeric(as.character(foldChange[V(gg)$name]))
         V(gg)$foldChange <- fc
-        ggraph(gg, layout = layout) +
-            geom_edge_link(alpha = .8, colour = 'darkgrey') +
-            geom_node_point(aes(color = foldChange, size = size)) +
+        ggplot(gg, layout = layout) +
+            geom_edge(alpha = .8, colour = 'darkgrey') +
+            geom_point(aes(color = foldChange, size = size)) +
             scale_color_continuous(low = "red", high = "blue", name = "fold change", na.value = "#E5C494") +
-            geom_node_text(aes(label = name), repel = TRUE) +
+            geom_text_repel(aes(label = name)) +
             scale_size(guide = "none") +
             theme_void()
     } else {
-        ggraph(gg, layout = layout) +
-            geom_edge_link(alpha = .8, colour = 'darkgrey') +
-            geom_node_point(aes(size = size), color = "#B3B3B3") +
-            geom_node_text(aes(label = name), repel = TRUE) +
+        ggplot(gg, layout = layout) +
+            geom_edge(alpha = .8, colour = 'darkgrey') +
+            geom_point(aes(size = size), color = "#B3B3B3") +
+            geom_text_repel(aes(label = name)) +
             scale_size(guide = "none") +
             theme_void()
     }

@@ -27,7 +27,7 @@
 
 ## Visualization
 
-- **viewPathway()**: Renders a specific Reactome pathway's topological structure using `graphite` + `igraph` + `ggraph`, with optional foldChange color mapping on nodes.
+- **viewPathway()**: Renders a specific Reactome pathway's topological structure using `graphite` + `igraph` + `ggtangle`, with optional foldChange color mapping on nodes.
 
 - **enrichplot re-exports**: `dotplot`, `cnetplot`, `emapplot`, `heatplot`, `ridgeplot`, `gseaplot` — all work on `enrichResult`, `gseaResult`, and `nseaResult` objects.
 

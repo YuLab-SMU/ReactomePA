@@ -42,15 +42,15 @@ importFrom(enrichplot,
 )
 importFrom(ggplot2,
   aes,
+  geom_point,
   scale_color_continuous,
   scale_size,
   theme_void
 )
-importFrom(ggraph,
-  geom_edge_link,
-  geom_node_point,
-  geom_node_text,
-  ggraph
+importFrom(ggrepel,geom_text_repel)
+importFrom(ggtangle,
+  geom_edge,
+  ggplot
 )
 importFrom(graphite,
   convertIdentifiers,

@@ -1,10 +1,14 @@
+# ReactomePA 2.1.1.001
+
++ `viewPathway()` now draws pathway networks with `ggtangle` instead of `ggraph`, using `ggtangle::geom_edge()` with `ggplot2::geom_point()` and `ggrepel::geom_text_repel()` for node labels (2026-12-30)
++ `DESCRIPTION` declares `DBI`, `ggrepel` and `ggtangle (>= 0.1.7)` (which requires `R (>= 4.1.0)`) and updates `BugReports` to `YuLab-SMU/ReactomePA` (#44) (2026-12-30)
+
 # ReactomePA 2.1.1
 
 + `gson_Reactome()` queries `reactome.db` directly via species-filtered SQLite queries (achieving identical output ~67x faster), strips species prefixes of arbitrary word count, validates species availability in `reactome.db` (reporting informative errors for `arabidopsis`/`ecolik12`), and loads `OrgDb` via `requireNamespace()` without mutating the search path (2026-12-29)
 + `prepareReactomeNetwork()` pre-deduplicates identical 5-tuple reaction steps shared across nested Reactome pathways on plain vectors before 1:many `UNIPROT -> ENTREZID` expansion and replaces the fixed `i * 20000 + j` edge key with a collision-free strided key (2026-12-29)
 + `nsePathway()` populates `@organism`, `@setType`, and `@keytype` on returned `nseaResult` objects and forwards optional `cores` to `prepareReactomeNetwork()` (2026-12-29)
 + `viewPathway()` guards missing pathways with an informative error, converts IDs to Entrez when `readable = FALSE` regardless of `foldChange`, aligns `EXTID2NAME()` symbol lookups by gene ID, preserves numeric labels on factor `foldChange` inputs, and eliminates the `"#B3B3B3"` numeric coercion warning (2026-12-29)
-+ `DESCRIPTION` declares `DBI` and `ggraph (>= 2.1.0)` (which imports `graphlayouts` and `ggrepel`, #44) and updates `BugReports` to `YuLab-SMU/ReactomePA` (2026-12-29)
 
 # ReactomePA 2.0.0
 
@@ -74,4 +78,3 @@
 # ReactomePA 1.34.0
 
 + Bioconductor 3.12 release (2020-10-28, Wed)
-

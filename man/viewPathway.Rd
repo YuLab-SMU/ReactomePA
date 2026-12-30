@@ -24,7 +24,9 @@ viewPathway(
 
 \item{keyType}{keyType of gene ID (i.e. names of foldChange, if available)}
 
-\item{layout}{graph layout}
+\item{layout}{Network layout passed to `ggtangle::ggplot()`. An igraph or
+ggtangle layout name (e.g. "kk", "nicely", "circular") or a layout
+function. Default is "kk".}
 }
 \value{
 plot
