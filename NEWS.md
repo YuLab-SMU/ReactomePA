@@ -1,14 +1,10 @@
-# ReactomePA 2.1.1.001
-
-+ `viewPathway()` now draws pathway networks with `ggtangle` instead of `ggraph`, using `ggtangle::geom_edge()` with `ggplot2::geom_point()` and `ggrepel::geom_text_repel()` for node labels (2026-12-30)
-+ `DESCRIPTION` declares `DBI`, `ggrepel` and `ggtangle (>= 0.1.7)` (which requires `R (>= 4.1.0)`) and updates `BugReports` to `YuLab-SMU/ReactomePA` (#44) (2026-12-30)
-
 # ReactomePA 2.1.1
 
-+ `gson_Reactome()` queries `reactome.db` directly via species-filtered SQLite queries (achieving identical output ~67x faster), strips species prefixes of arbitrary word count, validates species availability in `reactome.db` (reporting informative errors for `arabidopsis`/`ecolik12`), and loads `OrgDb` via `requireNamespace()` without mutating the search path (2026-12-29)
-+ `prepareReactomeNetwork()` pre-deduplicates identical 5-tuple reaction steps shared across nested Reactome pathways on plain vectors before 1:many `UNIPROT -> ENTREZID` expansion and replaces the fixed `i * 20000 + j` edge key with a collision-free strided key (2026-12-29)
-+ `nsePathway()` populates `@organism`, `@setType`, and `@keytype` on returned `nseaResult` objects and forwards optional `cores` to `prepareReactomeNetwork()` (2026-12-29)
-+ `viewPathway()` guards missing pathways with an informative error, converts IDs to Entrez when `readable = FALSE` regardless of `foldChange`, aligns `EXTID2NAME()` symbol lookups by gene ID, preserves numeric labels on factor `foldChange` inputs, and eliminates the `"#B3B3B3"` numeric coercion warning (2026-12-29)
++ `gson_Reactome()` queries `reactome.db` directly, making it much faster and avoiding search-path changes; unsupported organisms now give a clear error (2026-12-29)
++ `prepareReactomeNetwork()` is faster, uses less memory, and avoids incorrect edge deduplication in large networks (2026-12-29)
++ `nsePathway()` now fills the `organism`, `setType` and `keytype` slots and gains a `cores` argument (2026-12-29)
++ `viewPathway()` now draws pathway networks with `ggtangle` instead of `ggraph`, and fixes missing-pathway errors, ID conversion with `readable = FALSE`, factor `foldChange` values, and the coercion warning (2026-12-30)
++ `DESCRIPTION` now uses `ggtangle` and `ggrepel` instead of `ggraph`, requires R >= 4.1.0, and updates the bug-report URL (#44) (2026-12-30)
 
 # ReactomePA 2.0.0
 
